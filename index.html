@@ -118,6 +118,13 @@ h4 .rq{color:var(--bad);font-style:normal}
 .pt .x{border:0;background:none;color:var(--bad);font-size:15px;padding:6px}
 .pt .chip{padding:8px 12px;font-size:15px}
 .entry .tx p{white-space:pre-line}
+.dlg select{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px;font-size:16px;background:#fff;color:var(--ink)}
+.crop .cstage{display:flex;justify-content:center;align-items:center;padding:20px;background:#111;min-height:calc(100vh - 130px)}
+.cwrap{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.cwrap canvas{display:block}
+.cbox{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.55);touch-action:none;cursor:move}
+.cbox i{position:absolute;width:30px;height:30px;background:#fff;border-radius:50%;opacity:.95;touch-action:none}
+.pt textarea{margin-top:4px}
 </style>
 </head>
 <body>
@@ -194,7 +201,7 @@ const FX=2*Q+GAP,XRW=FX+U+GAP,XRP=XRW+Q,TOTU=XRP+Q; // 版面单位
 const GROUPS=[{id:'front',tw:'正面',cn:'正面',codes:Array.from({length:FW*FH},(_,i)=>'A'+(i+1))}];
 (function(){let sn=1,pn=1;const sides=[['T','天側','天侧',NH],['R','右側','右侧',NV],['D','地側','地侧',NH],['L','左側','左侧',NV]];
  sides.forEach(([k,tw,cn,n])=>GROUPS.push({id:'w'+k,tw:tw+' 側牆',cn:cn+' 侧墙',codes:Array.from({length:n},()=>'S'+(sn++))}));
- sides.forEach(([k,tw,cn,n])=>GROUPS.push({id:'p'+k,tw:tw+' PL面',cn:cn+' PL面',codes:Array.from({length:n},()=>'P'+(pn++))}));})();
+ sides.forEach(([k,tw,cn,n])=>GROUPS.push({id:'p'+k,tw:tw+' PL面',cn:cn+' PL面',codes:Array.from({length:n},()=>'PL'+(pn++))}));})();
 const grp=id=>GROUPS.find(g=>g.id===id);
 // 版面格：x=起始单位栏, w=宽(单位), b=起始排, h=排数
 const CELLS=[];
@@ -230,12 +237,17 @@ let st_t=null;
 function save(){clearTimeout(st_t);st_t=setTimeout(()=>tx('kv','readwrite',s=>s.put(JSON.stringify(S),'state')),250)}
 const putPhoto=id=>tx('ph','readwrite',s=>s.put(photos[id],id));
 const delPhoto=id=>{delete photos[id];return tx('ph','readwrite',s=>s.delete(id))};
-const newPt=u=>({types:[],other:'',len:'',wid:'',unit:u||'cm'});
-function normE(e){if(!e.pts||!e.pts.length)e.pts=[{types:(e.types||[]).slice(),other:e.other||'',len:e.len||'',wid:e.wid||'',unit:e.unit||'cm'}];return e}
+const newPt=u=>({types:[],other:'',len:'',wid:'',unit:u||'cm',note:''});
+function normE(e){
+ if(!e.pts||!e.pts.length)e.pts=[{types:(e.types||[]).slice(),other:e.other||'',len:e.len||'',wid:e.wid||'',unit:e.unit||'cm'}];
+ e.pts.forEach(p=>{if(p.note===undefined)p.note=''});
+ if(e.note){const n=String(e.note).trim();if(n){const p0=e.pts[0];p0.note=p0.note?p0.note+' '+n:n}}
+ delete e.note;return e}
 function adopt(o){ // 套用保存的资料（仅 v2）
  if(!o||o.v!==2)return;
  S=Object.assign(S,o);
  if(!S.labels)S.labels={};
+ {const nz={};Object.keys(S.zones||{}).forEach(k=>{const a=k.split('|');if(/^P\d+$/.test(a[2]))a[2]='PL'+a[2].slice(1);nz[a.join('|')]=S.zones[k]});S.zones=nz}
  Object.keys(S.zones||{}).forEach(k=>S.zones[k].entries.forEach(normE));S.meta=Object.assign(dMeta(),o.meta||{});
  if(!Array.isArray(S.meta.cmf))S.meta.cmf=[];
  if(!S.samples||!S.samples.length)S.samples=[1];
@@ -262,13 +274,13 @@ const sActive=s=>sstat(s).done>0;
 function sizeTxt(e){const l=(e.len||'').trim(),w=(e.wid||'').trim(),u=e.unit||'cm';return l&&w?l+'*'+w+u:(l||w?(l||w)+u:'')}
 function ptText(p,lang){
  const ty=(p.types||[]).map(t=>t==='其他'?'其他'+(p.other?'('+p.other+')':''):(lang==='cn'?lab(TYPES,t):t)).join('/');
- return [ty,sizeTxt(p)].filter(Boolean).join(' ')}
+ return [ty,sizeTxt(p),(p.note||'').trim()].filter(Boolean).join(' ')}
 function entryText(e,lang,sep){
  sep=sep||' ';const pts=e.pts;
  const a=pts.map((p,i)=>(pts.length>1?CIRC[i]+' ':'')+(ptText(p,lang)||(pts.length>1?'—':''))).filter(Boolean).join(sep);
- return [a,(e.note||'').trim()].filter(Boolean).join(sep)}
+ return a}
 const zpts=r=>r.entries.reduce((a,e)=>a+e.pts.length,0);
-const VER='版本 2026-10-22 · v2.7';
+const VER='版本 2026-12-04 · v2.9';
 function ask(msg,okLabel,danger){return new Promise(res=>{
  const ov=document.createElement('div');ov.className='dlg';
  ov.innerHTML='<div class="box"><p>'+esc(msg)+'</p><div class="row2"><button class="btn" data-d="0">取消</button><button class="btn '+(danger?'pri dngb':'pri')+'" data-d="1">'+esc(okLabel||'确定')+'</button></div></div>';
@@ -315,14 +327,14 @@ function vInfo(){
  <h4>发生情境 <i class="rq">*</i></h4><div class="chips">${chips('scene',SCENES)}</div>${m.scene==='其他'?txt('sceneOther','何测试 / 何站别发生异常'):''}
  <div style="margin-top:14px"><button class="btn ${miss.length?'':'okb'}" data-a="infoT">${miss.length?'先收起（还缺：'+miss.join('、')+'）':'✓ 完成，收起'}</button></div></div>`}
 
-const mapRow=b=>b<2?b+1:(b<2+V?b+3:b+4);
+const mapRow=b=>b<2?b+1:(b<2+V?b+3:b+5);
 function vMap(){
  const s=S.cur;
- let h=`<div class="map" style="grid-template-columns:repeat(${TOTU},1fr);grid-template-rows:repeat(2,40px) 10px 22px repeat(${V},38px) 22px 10px repeat(2,40px)">`;
+ let h=`<div class="map" style="grid-template-columns:repeat(${TOTU},1fr);grid-template-rows:repeat(2,40px) 10px 34px repeat(${V},38px) 22px 10px repeat(2,40px)">`;
  CELLS.forEach(c=>{const k=zst(s,c.g,c.z),r=zrec(s,c.g,c.z);
   h+=`<a class="mz ${k} ${c.g[0]==='p'?'pl':''}" style="grid-column:${c.x+1} / span ${c.w};grid-row:${mapRow(c.b)} / span ${c.h}" href="#/zone/${s}/${c.g}/${c.z}"><b>${c.z}</b><i>${k==='bad'?'⚠'+zpts(r):k==='ok'?'✓':''}</i></a>`});
  const L=(x,w,row,t,cls)=>`<div class="ml ${cls||''}" style="grid-column:${x+1} / span ${w};grid-row:${row}">${t}</div>`;
- h+=L(FX,U,4,'▲ 天侧','dir')+L(FX,U,V+5,'▼ 地侧','dir');
+ h+=L(FX,U,4,'正面 A1–A12<br>▲ 天侧在上','dir')+L(FX,U,V+5,'▼ 地侧在下','dir');
  h+=L(0,Q,4,'左<br>PL')+L(Q,Q,4,'左<br>侧墙')+L(XRW,Q,4,'右<br>侧墙')+L(XRP,Q,4,'右<br>PL');
  h+=L(0,2*Q,1,'天侧 PL面','cap')+L(0,2*Q,2,'天侧 侧墙','cap')+L(0,2*Q,V+7,'地侧 侧墙','cap')+L(0,2*Q,V+8,'地侧 PL面','cap');
  return h+'</div>'}
@@ -337,7 +349,7 @@ function vHome(){
  <div class="row2" style="margin-top:0"><button class="btn sm" data-a="renS">✎ 修改样品编号</button>${S.samples.length>1?'<button class="btn sm dng" data-a="delS">🗑 删除此样品</button>':'<span></span>'}</div>
  <h2>样品 #${esc(slab(s))}：已检 ${st.done}/${st.all}，异常 ${st.cnt} 项</h2>
  <div class="card" style="padding:10px">
-  <div class="legend" style="margin-top:0"><span>⬜ 未检</span><span style="color:var(--ok)">🟩 无异常</span><span style="color:var(--bad)">🟥 有异常</span><span>虚线框 = PL面</span><span>S/P 编号由上方起顺时针</span></div>
+  <div class="legend" style="margin-top:0"><span>⬜ 未检</span><span style="color:var(--ok)">🟩 无异常</span><span style="color:var(--bad)">🟥 有异常</span><span>中间 A1–A12 = 产品正面</span><span>虚线框 = PL面</span><span>S / PL 编号由上方起顺时针</span></div>
   ${vMap()}</div>
  <h2>样品 #${esc(slab(s))} 各分区</h2>
  ${GROUPS.map(g=>{const x=gstat(s,g);return `<div class="card gi"><div><b>${esc(g.cn)}</b><div class="muted">已检 ${x.done}/${x.all} · <span class="${x.cnt?'bad-t':''}">异常 ${x.cnt}</span> · ${g.codes[0]}–${g.codes[g.codes.length-1]}</div></div><button class="btn sm" data-a="allok" data-f="${g.id}">未检→无异常</button></div>`}).join('')}
@@ -352,8 +364,10 @@ function vZone(sid,gid,z){
  const i=ALLZ.findIndex(x=>x.g===gid&&x.z===z),prev=ALLZ[i-1],next=ALLZ[i+1];
  const has=r.entries.length>0,dd=`data-s="${sid}" data-f="${gid}" data-z="${z}"`;
  return `<div class="top"><a class="bk" href="#/">‹ 展开图</a><b>#${esc(slab(sid))} · ${esc(g.cn)} · ${z}</b><span class="sp"></span></div><div class="pad">
+ ${gid==='front'?`<div class="warn" style="background:#e8f1ff;color:#1f4fb8">产品<b>正面</b>（天侧在上）：第 ${Math.floor((Number(z.slice(1))-1)/FW)+1} 行 · 第 ${(Number(z.slice(1))-1)%FW+1} 列（共 ${FH} 行 × ${FW} 列）</div>`:''}
  ${has?'':`<button class="btn ${r.ok?'':'okb'}" data-a="okZone" ${dd} style="margin-bottom:10px">${r.ok?'✓ 已标记无异常（点此取消）':'✓ 此区域无异常 → 下一区'}</button>`}
  <button class="btn pri" data-a="add" ${dd}>＋ 新增异常（拍照 / 填写）</button>
+ ${has?`<button class="btn" data-a="cpz" ${dd} style="margin-top:10px">↔ 复制 / 移动此区全部异常到别的区域</button>`:''}
  <h2>本区异常（${r.entries.length}）</h2>
  ${r.entries.map((e,n)=>`<div class="card"><div class="entry"><div class="tx"><p><b>${n+1}.</b> ${esc(entryText(e,'cn','\n'))||'（仅照片）'}</p>
   <div class="row2" style="margin:0"><button class="btn sm" data-a="edit" ${dd} data-id="${e.id}">编辑</button><button class="btn sm dng" data-a="del" ${dd} data-id="${e.id}">删除</button></div></div></div>
@@ -368,17 +382,17 @@ function vEditor(){
  <h4>① 拍照（异常处）<small>点照片可画圈标记（最多 ${MAXPH} 张）</small></h4>
  <div class="thumbs">${d.photos.map((p,n)=>`<div class="ph"><img data-a="annot" data-id="${p}" src="${photos[p]?photos[p].d:''}"><em>${n+1}</em><button data-a="rmph" data-id="${p}">✕</button></div>`).join('')}</div>
  <div class="row2"><button class="btn pri" data-a="shoot">📷 拍照</button><button class="btn" data-a="pick">🖼 相册</button></div>
- <h4>② 异常点 <small>最多 ${MAXPT} 组，每组填现象 + 尺寸（都选填）</small></h4>
+ <h4>② 异常点 <small>最多 ${MAXPT} 组，每组填现象 + 尺寸 + 说明（都选填）</small></h4>
  ${d.pts.map((p,i)=>`<div class="card pt"><div class="pth"><b>异常点 ${i+1}</b>${d.pts.length>1?`<button class="x" data-a="delPt" data-p="${i}">✕ 移除</button>`:''}</div>
   <div class="muted">异常现象（可多选）</div>
   <div class="chips">${TYPES.map(t=>`<button class="chip ${p.types.includes(t[0])?'on':''}" data-a="type" data-p="${i}" data-t="${esc(t[0])}">${esc(t[1])}</button>`).join('')}</div>
   ${p.types.includes('其他')?`<input class="oth" type="text" data-ed="other" data-p="${i}" value="${esc(p.other)}" placeholder="请填写其他现象" autocomplete="off">`:''}
   <div class="muted" style="margin-top:12px">尺寸</div>
   <div class="seg"><button class="${p.unit==='mm'?'on':''}" data-a="unit" data-p="${i}" data-u="mm">mm</button><button class="${p.unit==='cm'?'on':''}" data-a="unit" data-p="${i}" data-u="cm">cm</button></div>
-  <div class="size"><input type="text" inputmode="decimal" data-ed="len" data-p="${i}" placeholder="长" value="${esc(p.len)}"><span>×</span><input type="text" inputmode="decimal" data-ed="wid" data-p="${i}" placeholder="宽" value="${esc(p.wid)}"><span>${p.unit}</span></div></div>`).join('')}
+  <div class="size"><input type="text" inputmode="decimal" data-ed="len" data-p="${i}" placeholder="长" value="${esc(p.len)}"><span>×</span><input type="text" inputmode="decimal" data-ed="wid" data-p="${i}" placeholder="宽" value="${esc(p.wid)}"><span>${p.unit}</span></div>
+  <div class="muted" style="margin-top:12px">补充说明（选填）</div>
+  <textarea rows="2" data-ed="note" data-p="${i}" placeholder="例如：靠近转角、与 PL10 同处">${esc(p.note)}</textarea></div>`).join('')}
  ${d.pts.length<MAXPT?'<button class="btn" data-a="addPt">＋ 新增异常点（还可加 '+(MAXPT-d.pts.length)+' 组）</button>':''}
- <h4>③ 补充说明 <small>选填</small></h4>
- <textarea rows="3" data-ed="note" placeholder="例如：靠近转角">${esc(d.note)}</textarea>
  </div>
  <div class="bar"><div class="in"><button class="btn okb" data-a="edSave">保存</button></div></div></div>`}
 
@@ -418,10 +432,34 @@ window.addEventListener('hashchange',()=>{
  render();if(!ed)window.scrollTo(0,0)});
 
 /* ---------------- 编辑器 ---------------- */
+function copyZone(sid,gid,z){
+ const src=zrec(sid,gid,z);if(!src||!src.entries.length)return;
+ const ov=document.createElement('div');ov.className='dlg';
+ const sel=(k,t,o)=>'<label class="fld" style="margin-bottom:10px"><span>'+t+'</span><select data-x="'+k+'">'+o+'</select></label>';
+ const gOpts=GROUPS.map(g=>'<option value="'+g.id+'"'+(g.id===gid?' selected':'')+'>'+esc(g.cn)+'</option>').join('');
+ const zOpts=id=>grp(id).codes.map(c=>'<option'+((id===gid&&c===z)?' selected':'')+'>'+c+'</option>').join('');
+ const sOpts=S.samples.map(n=>'<option value="'+n+'"'+(n===sid?' selected':'')+'>#'+esc(slab(n))+'</option>').join('');
+ ov.innerHTML='<div class="box"><p><b>复制 / 移动：'+esc(grp(gid).cn)+' '+z+'</b><br><span class="muted">把这一区全部异常点的照片和文字，一起搬到别的区域</span></p>'
+  +(S.samples.length>1?sel('s','目的样品',sOpts):'')+sel('g','目的分区',gOpts)+sel('z','目的区域',zOpts(gid))
+  +'<div class="err" style="color:var(--bad);font-size:14px;min-height:20px;margin-bottom:6px"></div>'
+  +'<button class="btn pri" data-d="c">复制（这里保留）</button><button class="btn" data-d="m" style="margin-top:8px">移动（这里清空）</button><button class="btn" data-d="0" style="margin-top:8px">取消</button></div>';
+ ov.addEventListener('change',e=>{if(e.target.dataset.x==='g')ov.querySelector('[data-x=z]').innerHTML=zOpts(e.target.value)});
+ ov.addEventListener('click',e=>{const d=e.target.dataset&&e.target.dataset.d;if(d===undefined)return;e.stopPropagation();
+  if(d==='0'){ov.remove();return}
+  const sq=ov.querySelector('[data-x=s]'),s2=sq?Number(sq.value):sid,g2=ov.querySelector('[data-x=g]').value,z2=ov.querySelector('[data-x=z]').value;
+  if(s2===sid&&g2===gid&&z2===z){ov.querySelector('.err').textContent='目的区域与来源相同，请选别的区域';return}
+  const dst=zensure(s2,g2,z2),had=dst.entries.length;
+  if(d==='c'){src.entries.forEach(en=>{const c=JSON.parse(JSON.stringify(en));c.id=uid();c.photos=c.photos.map(pid=>{const nid=uid();photos[nid]=Object.assign({},photos[pid]);putPhoto(nid);return nid});dst.entries.push(c)})}
+  else{dst.entries=dst.entries.concat(src.entries);src.entries=[];src.ok=false}
+  dst.ok=false;save();ov.remove();
+  toast((d==='c'?'已复制到 ':'已移动到 ')+z2+(had?'（该区原有异常，已追加在后面）':''),3200);
+  location.hash='#/zone/'+s2+'/'+g2+'/'+z2});
+ document.body.appendChild(ov);
+}
 function openEditor(sid,fid,z,id){
  const r=zensure(sid,fid,z);let draft;
  if(id){draft=normE(JSON.parse(JSON.stringify(r.entries.find(x=>x.id===id))))}
- else draft={id:uid(),pts:[newPt(S.unit||'cm')],note:'',photos:[]};
+ else draft={id:uid(),pts:[newPt(S.unit||'cm')],photos:[]};
  ed={sid,fid,z,isNew:!id,draft,added:[],removed:[]};
  location.hash='#/zone/'+sid+'/'+fid+'/'+z+'/edit';
 }
@@ -431,7 +469,7 @@ function saveEd(){
  const d=ed.draft;
  if(!d.photos.length){toast('请至少拍 1 张异常照片');return}
  for(let i=0;i<d.pts.length;i++){const p=d.pts[i];if(p.types.includes('其他')&&!p.other.trim()){toast('异常点 '+(i+1)+'：请填写「其他」现象，或取消选择');return}}
- d.pts=d.pts.filter((p,i)=>i===0||p.types.length||p.len.trim()||p.wid.trim());
+ d.pts=d.pts.filter((p,i)=>i===0||p.types.length||p.len.trim()||p.wid.trim()||p.note.trim());
  const r=zensure(ed.sid,ed.fid,ed.z),i=r.entries.findIndex(x=>x.id===d.id);
  if(i>=0)r.entries[i]=d;else r.entries.push(d);
  r.ok=false;S.unit=d.pts[d.pts.length-1].unit;
@@ -444,10 +482,47 @@ function compress(file){return new Promise((res,rej)=>{
   const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
   res({d:c.toDataURL('image/jpeg',0.72),w,h})};
  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('图片读取失败'))};im.src=u})}
+function cropPhoto(file){return new Promise((res,rej)=>{
+ const u=URL.createObjectURL(file),im=new Image();
+ im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};
+ im.onload=()=>{
+  const W=im.naturalWidth,H=im.naturalHeight;
+  const ov=document.createElement('div');ov.className='sheet crop';ov.style.zIndex=60;
+  ov.innerHTML='<div class="top"><button class="bk" data-x="c">取消</button><b>拖动白框，选取要的范围</b><button class="bk pri" data-x="ok">使用照片</button></div><div class="cstage"><div class="cwrap"><canvas></canvas><div class="cbox"><i data-h="tl" style="left:-15px;top:-15px"></i><i data-h="tr" style="right:-15px;top:-15px"></i><i data-h="bl" style="left:-15px;bottom:-15px"></i><i data-h="br" style="right:-15px;bottom:-15px"></i></div></div></div><div class="bar2"><button data-x="full">还原整张</button></div>';
+  document.body.appendChild(ov);
+  const cv=ov.querySelector('canvas'),wrap=ov.querySelector('.cwrap'),bx=ov.querySelector('.cbox');
+  const k=Math.min((innerWidth-40)/W,(innerHeight-210)/H);
+  const dw=Math.max(60,Math.round(W*k)),dh=Math.max(60,Math.round(H*k));
+  cv.width=dw;cv.height=dh;cv.getContext('2d').drawImage(im,0,0,dw,dh);
+  wrap.style.width=dw+'px';wrap.style.height=dh+'px';
+  let B={x:0,y:0,w:dw,h:dh},drag=null;const MIN=40,cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const paint=()=>{bx.style.left=B.x+'px';bx.style.top=B.y+'px';bx.style.width=B.w+'px';bx.style.height=B.h+'px'};paint();
+  bx.addEventListener('pointerdown',e=>{e.preventDefault();if(bx.setPointerCapture)try{bx.setPointerCapture(e.pointerId)}catch(_){}drag={m:e.target.dataset.h||'move',sx:e.clientX,sy:e.clientY,b:Object.assign({},B)}});
+  bx.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();
+   const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy,o=drag.b;let x1=o.x,y1=o.y,x2=o.x+o.w,y2=o.y+o.h;
+   if(drag.m==='move'){x1=cl(o.x+dx,0,dw-o.w);y1=cl(o.y+dy,0,dh-o.h);x2=x1+o.w;y2=y1+o.h}
+   else{if(drag.m.indexOf('l')>=0)x1=cl(o.x+dx,0,x2-MIN);if(drag.m.indexOf('r')>=0)x2=cl(o.x+o.w+dx,x1+MIN,dw);
+    if(drag.m.indexOf('t')>=0)y1=cl(o.y+dy,0,y2-MIN);if(drag.m.indexOf('b')>=0)y2=cl(o.y+o.h+dy,y1+MIN,dh)}
+   B={x:x1,y:y1,w:x2-x1,h:y2-y1};paint()});
+  const end=()=>{drag=null};bx.addEventListener('pointerup',end);bx.addEventListener('pointercancel',end);
+  ov.addEventListener('click',e=>{const x=e.target.dataset&&e.target.dataset.x;if(!x)return;
+   if(x==='full'){B={x:0,y:0,w:dw,h:dh};paint();return}
+   URL.revokeObjectURL(u);
+   if(x==='c'){ov.remove();res(null);return}
+   const sx=B.x/dw*W,sy=B.y/dh*H,sw=B.w/dw*W,sh=B.h/dh*H,kk=Math.min(1,1280/Math.max(sw,sh));
+   const ow=Math.max(1,Math.round(sw*kk)),oh=Math.max(1,Math.round(sh*kk));
+   const c=document.createElement('canvas');c.width=ow;c.height=oh;c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,ow,oh);
+   ov.remove();res({d:c.toDataURL('image/jpeg',0.72),w:ow,h:oh})});
+ };
+ im.src=u})}
 async function addPhotos(files){
  for(const f of files){
   if(ed.draft.photos.length>=MAXPH){toast('最多 '+MAXPH+' 张');break}
-  try{toast('处理照片中…',0);const p=await compress(f);const id=uid();photos[id]=p;await putPhoto(id);ed.draft.photos.push(id);ed.added.push(id)}
+  try{
+   let p;try{p=await cropPhoto(f)}catch(e){p=await compress(f)}
+   if(!p)continue; // 在裁剪画面按「取消」＝不使用这张
+   toast('处理照片中…',0);
+   const id=uid();photos[id]=p;await putPhoto(id);ed.draft.photos.push(id);ed.added.push(id);untoast();render()}
   catch(e){toast('照片处理失败，请重试')}
  }
  untoast();render();
@@ -508,7 +583,7 @@ async function buildXlsx(){
 
  sams.forEach(s=>GROUPS.forEach(g=>g.codes.forEach(z=>{const r=zrec(s,g.id,z);if(r)r.entries.forEach(e=>{e.pts.forEach((p,i)=>{n++;
   const ty=(p.types||[]).map(x=>x==='其他'?'其他'+(p.other?'('+p.other+')':''):x).join('/');
-  const row=ls.addRow([n,'#'+slab(s),g.tw,z,e.pts.length>1?'點'+(i+1):'',ty,p.len||'',p.wid||'',(p.len||p.wid)?(p.unit||'cm'):'',i===0?(e.note||''):'',i===0?e.photos.length:'']);
+  const row=ls.addRow([n,'#'+slab(s),g.tw,z,e.pts.length>1?'點'+(i+1):'',ty,p.len||'',p.wid||'',(p.len||p.wid)?(p.unit||'cm'):'',p.note||'',i===0?e.photos.length:'']);
   row.eachCell(c=>{c.font={name:FONT};c.border=bd;c.alignment={vertical:'middle',wrapText:true}})})})})));
  ls.views=[{state:'frozen',ySplit:1}];
  /* 各樣品：外觀展開圖（單頁：中間正面，四周 側牆 + PL面） */
@@ -527,7 +602,7 @@ async function buildXlsx(){
   const full=(r,v,h,font,al)=>{ws.mergeCells(r,1,r,TOTU);const c=ws.getCell(r,1);c.value=v;c.font=font;c.alignment=al;ws.getRow(r).height=h};
   full(1,'筆電機殼外觀異常展開圖　樣品 #'+slab(s)+'　'+I.model,26,{name:FONT,bold:true,size:14},{horizontal:'center',vertical:'middle'});
   full(2,['部件：'+I.part,'CMF：'+I.cmf,I.color?'顏色：'+I.color:'','階段：'+I.stage,'情境：'+I.scene,'日期：'+date].filter(Boolean).join('　｜　'),32,{name:FONT,size:10},{horizontal:'center',vertical:'middle',wrapText:true});
-  full(3,'紅底＝有異常　綠底＝無異常(OK)　空白＝未檢　｜　中間為正面，由內而外依序為 側牆 → PL面　｜　S/P 編號由上方起順時針',18,{name:FONT,size:9,color:{argb:'FF555555'}},{horizontal:'center',vertical:'middle'});
+  full(3,'紅底＝有異常　綠底＝無異常(OK)　空白＝未檢　｜　中間 A1–A12 為產品正面（天側在上、地側在下），向外依序為 側牆 → PL面　｜　S / PL 編號由上方起順時針',18,{name:FONT,size:9,color:{argb:'FF555555'}},{horizontal:'center',vertical:'middle'});
   // 文字格高度依内容自动加高（避免内容被截掉）
   const textH={};
   CELLS.forEach(c=>{const rec=zrec(s,c.g,c.z),es=rec?rec.entries:[];if(!es.length)return;
@@ -542,8 +617,8 @@ async function buildXlsx(){
   plan.forEach(([k,v])=>{if(k==='S'){ht[row]=26;row++}else if(k==='L'){lr[v]=row;ht[row]=v==='front'?30:18;row++}else{rs[v]=row;ht[row]=HT.code;ht[row+1]=Math.min(170,Math.max(HT.text,textH[v]||0));ht[row+2]=HT.photo;row+=3}});
   Object.keys(ht).forEach(r=>{ws.getRow(+r).height=ht[r]});
   const LAB={pT:[[FX,U,rng('pT')]],wT:[[FX,U,rng('wT')]],
-   front:[[0,Q,rng('pL')],[Q,Q,rng('wL')],[FX,U,'▲ 天側（正面上方）','dir'],[XRW,Q,rng('wR')],[XRP,Q,rng('pR')]],
-   dn:[[FX,U,'▼ 地側（正面下方）','dir']],wD:[[FX,U,rng('wD')]],pD:[[FX,U,rng('pD')]]};
+   front:[[0,Q,rng('pL')],[Q,Q,rng('wL')],[FX,U,'正面 A1–A12　▲ 天側在上','dir'],[XRW,Q,rng('wR')],[XRP,Q,rng('pR')]],
+   dn:[[FX,U,'▼ 地側在下','dir']],wD:[[FX,U,rng('wD')]],pD:[[FX,U,rng('pD')]]};
   Object.keys(LAB).forEach(k=>LAB[k].forEach(([x,w,text,cls])=>{
    const r=lr[k];ws.mergeCells(r,x+1,r,x+w);const c=ws.getCell(r,x+1);c.value=text;
    c.font={name:FONT,bold:true,size:cls==='dir'?12:9,color:{argb:cls==='dir'?'FFFFFFFF':'FF333333'}};
@@ -638,6 +713,7 @@ document.addEventListener('click',e=>{
  else if(a==='okZone'){const r=zensure(s,f,z);r.ok=!r.ok;save();
   if(r.ok){const i=ALLZ.findIndex(x=>x.g===f&&x.z===z),nx=ALLZ[i+1];location.replace(nx?'#/zone/'+s+'/'+nx.g+'/'+nx.z:'#/')}else render()}
  else if(a==='allok'){const g=grp(f);let k=0;g.codes.forEach(zz=>{if(zst(S.cur,f,zz)==='u'){zensure(S.cur,f,zz).ok=true;k++}});save();toast(k?'已标记 '+k+' 个区域无异常':'没有未检区域');render()}
+ else if(a==='cpz')copyZone(s,f,z);
  else if(a==='add')openEditor(s,f,z,null);
  else if(a==='edit')openEditor(s,f,z,id);
  else if(a==='del'){ask('确定删除这笔异常？','删除',true).then(ok=>{if(!ok)return;const r=zrec(s,f,z);const e2=r.entries.find(x=>x.id===id);e2.photos.forEach(delPhoto);r.entries=r.entries.filter(x=>x.id!==id);save();render()})}
@@ -660,7 +736,7 @@ document.addEventListener('click',e=>{
 
 /* ---------------- 启动 ---------------- */
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){navigator.serviceWorker.register('sw.js').catch(function(){})}
-window.__t={get ed(){return ed},get S(){return S},set S(v){S=v},photos,buildXlsx,GROUPS,CELLS,infoMissing};
+window.__t={cropPhoto,copyZone,get ed(){return ed},get S(){return S},set S(v){S=v},photos,buildXlsx,GROUPS,CELLS,infoMissing};
 loadAll().then(()=>{
  if(S.infoOpen===undefined&&!infoMissing().length)S.infoOpen=false;
  if(/\/edit$/.test(location.hash))location.replace(location.hash.replace(/\/edit$/,''));

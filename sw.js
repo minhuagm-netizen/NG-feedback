@@ -1,4 +1,4 @@
-const V='qa-report-v2.7'; // 同一網域下可有多個問卷：每個問卷的快取名稱要用不同前綴（例如 qa-report-、survey2-）
+const V='qa-report-v2.9'; // 同一網域下可有多個問卷：每個問卷的快取名稱要用不同前綴（例如 qa-report-、survey2-）
 const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('qa-report-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
